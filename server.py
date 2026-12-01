@@ -10,7 +10,6 @@ DATA_FILE = "data.json"
 if not os.path.exists(DATA_FILE):
     default_structure = {
         "policyData": [],
-        "lunchMenus": ["김치찌개", "돈까스", "제육볶음", "짜장면", "초밥", "햄버거", "마라탕", "쌀국수"],
         "memo": ""
     }
     with open(DATA_FILE, "w", encoding="utf-8") as f:
