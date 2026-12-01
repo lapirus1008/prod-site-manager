@@ -131,6 +131,35 @@
     }
     .menu-chip .del-menu { color: var(--danger); cursor: pointer; font-weight: bold; }
 
+    /* 📅 오늘의 점검 */
+    .today-header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; }
+    .today-header h2 { margin: 0; font-size: 1.1rem; color: var(--gold); }
+    .today-date { font-size: 0.8rem; color: #aaa; }
+    .today-panel { display: grid; grid-template-columns: 1fr 1fr; gap: 15px; margin-bottom: 28px; }
+    .today-card { --tc: var(--gold); border: 2px solid var(--tc); border-radius: 18px; padding: 16px 18px; background: linear-gradient(135deg, rgba(255, 204, 0, 0.10), rgba(255, 255, 255, 0.02)); display: flex; flex-direction: column; gap: 12px; }
+    .today-card.install { --tc: var(--install-color); background: linear-gradient(135deg, rgba(0, 210, 255, 0.10), rgba(255, 255, 255, 0.02)); }
+    .today-type { display: inline-block; align-self: flex-start; background: var(--tc); color: #1a1625; font-size: 0.75rem; font-weight: 800; padding: 3px 10px; border-radius: 20px; }
+    .today-main { display: flex; align-items: center; gap: 14px; cursor: pointer; border-radius: 12px; padding: 4px; transition: 0.2s; }
+    .today-main:hover { background: rgba(255, 255, 255, 0.05); }
+    .today-main img { width: 52px; height: 52px; border-radius: 12px; background: white; padding: 5px; object-fit: contain; flex-shrink: 0; }
+    .today-name { font-size: 1.25rem; font-weight: 800; color: white; line-height: 1.25; word-break: keep-all; }
+    .today-sub { font-size: 0.75rem; color: #bbb; margin-top: 4px; }
+    .today-sub b { color: var(--tc); }
+    .today-empty { color: #888; font-size: 0.9rem; padding: 18px 4px; }
+    .today-actions { display: flex; gap: 6px; align-items: center; }
+    .today-btn { border: 1px solid var(--tc); background: transparent; color: var(--tc); border-radius: 8px; padding: 7px 10px; font-weight: bold; font-size: 0.8rem; cursor: pointer; white-space: nowrap; font-family: inherit; transition: 0.2s; text-decoration: none; }
+    .today-btn:hover, .today-btn.primary { background: var(--tc); color: #1a1625; }
+    .today-select { flex: 1; min-width: 0; background: var(--input-bg); color: white; border: 1px solid rgba(255, 255, 255, 0.15); border-radius: 8px; padding: 7px 8px; font-size: 0.8rem; font-family: inherit; cursor: pointer; }
+
+    .nav-button.today-check { border-color: var(--gold); box-shadow: 0 0 0 2px var(--gold), 0 0 20px rgba(255, 204, 0, 0.45); }
+    .nav-button.today-check.installed { border-color: var(--install-color); box-shadow: 0 0 0 2px var(--install-color), 0 0 20px rgba(0, 210, 255, 0.45); }
+    .today-ribbon { position: absolute; bottom: -9px; left: 50%; transform: translateX(-50%); background: var(--gold); color: #1a1625; font-size: 10px; font-weight: 800; padding: 3px 9px; border-radius: 10px; white-space: nowrap; z-index: 15; }
+    .nav-button.installed .today-ribbon { background: var(--install-color); }
+
+    .btn-today-set { width: 100%; padding: 12px; margin-bottom: 10px; border-radius: 10px; border: 2px dashed var(--gold); background: transparent; color: var(--gold); font-weight: bold; cursor: pointer; font-size: 0.9rem; font-family: inherit; transition: 0.3s; }
+    .btn-today-set:hover:not(:disabled) { background: var(--gold); color: #1a1625; }
+    .btn-today-set:disabled { border-style: solid; cursor: default; opacity: 0.85; }
+
     ::-webkit-scrollbar { width: 6px; }
     ::-webkit-scrollbar-thumb { background: var(--accent); border-radius: 10px; }
   </style>
@@ -183,6 +212,12 @@
 
 <div class="right-panel">
   <section id="listSection" class="content-section active">
+    <div class="today-header">
+      <h2>📅 오늘의 점검사이트</h2>
+      <span class="today-date" id="todayDateLabel"></span>
+    </div>
+    <div class="today-panel" id="todayPanel"></div>
+
     <div class="header-area">
       <div class="title-group">
         <h1 id="counter-title">🏛️ 운영기관 목록</h1>
@@ -231,6 +266,7 @@
   <div id="detailSaveStatus" style="font-size: 0.7rem; color: var(--success); text-align: right; margin-top: 10px; opacity: 0; transition: 0.3s;">변경사항 저장됨 ✓</div>
   <button id="installToggleBtn" class="btn-install-toggle" onclick="toggleInstallStatus()">설치형 설정/해제</button>
   <button id="useSsoToggleBtn" class="btn-usesso-toggle" onclick="toggleSSOStatus()">SSO미사용 설정/해제</button>
+  <button id="setTodayBtn" class="btn-today-set" onclick="setTodayFromDetail()">📌 오늘의 점검으로 지정</button>
   <a id="detGoLink" class="btn-visit" href="" target="_blank">사이트 방문하기</a>
 </div>
 
@@ -245,6 +281,15 @@
   // 기관 드래그 정렬 상태
   let draggedIndex = null;
   let isDraggingFromHandle = false;
+
+  // 📅 오늘의 점검 상태
+  //  - date: 마지막으로 순번이 반영된 날짜 (YYYY-MM-DD)
+  //  - relay / install: { id, pos } 현재 점검 대상 (id로 찾고, 삭제 등으로 못 찾으면 pos 위치로 대체)
+  let dailyCheck = { date: null, relay: null, install: null };
+  const CHECK_TYPES = {
+    relay:   { label: '중계형', filter: item => !item.isInstall },
+    install: { label: '설치형', filter: item => !!item.isInstall }
+  };
 
   // 룰렛 상태 변수
   let currentRotation = 0;
@@ -266,6 +311,9 @@
         const serverData = await response.json();
         
         allData = serverData.policyData || [];
+        dailyCheck = Object.assign({ date: null, relay: null, install: null }, serverData.dailyCheck || {});
+        const idsAdded = ensureIds();
+        const rotated = applyDailyRotation();
         // 서버에 메뉴가 없으면 기본 메뉴 세팅
         lunchMenus = serverData.lunchMenus || ["김치찌개", "돈까스", "제육볶음", "짜장면", "초밥", "햄버거", "마라탕", "쌀국수"];
         
@@ -274,9 +322,10 @@
         if(memoElement) memoElement.value = serverData.memo || "";
 
         // UI 그리기 초기화
-        renderButtons(allData); 
-        renderMenuChips(); 
+        handleFilter();
+        renderMenuChips();
         drawRoulette();
+        if (idsAdded || rotated) saveToServer();
       }
     } catch (error) {
       console.error("서버 데이터 로드 실패:", error);
@@ -290,7 +339,8 @@
       const payload = {
         policyData: allData,
         lunchMenus: lunchMenus,
-        memo: memoElement ? memoElement.value : ""
+        memo: memoElement ? memoElement.value : "",
+        dailyCheck: dailyCheck
       };
 
       const response = await fetch('/api/data', {
@@ -305,6 +355,155 @@
   }
   
   window.onload = () => { loadFromServer(); };
+
+  // 자정을 넘겨 페이지를 계속 켜 두는 경우: 평일에 날짜가 바뀌면 서버 데이터를 다시 받아 순번 반영
+  setInterval(() => {
+    if (isWeekday(new Date()) && dailyCheck.date !== todayStr()) loadFromServer();
+  }, 60 * 1000);
+
+  /* ================= 📅 오늘의 점검 ================= */
+
+  function escapeHtml(str) {
+    return String(str ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  }
+
+  function pad2(n) { return String(n).padStart(2, '0'); }
+  function todayStr() { const d = new Date(); return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`; }
+  function isWeekday(d) { const day = d.getDay(); return day !== 0 && day !== 6; }
+
+  function genId() { return Date.now().toString(36) + Math.random().toString(36).slice(2, 8); }
+
+  // 기관마다 고유 id 부여 (순서 변경/이름 수정에도 오늘의 점검 대상이 유지되도록)
+  function ensureIds() {
+    let added = false;
+    allData.forEach(item => { if (!item.id) { item.id = genId(); added = true; } });
+    return added;
+  }
+
+  function getCheckList(type) { return allData.filter(CHECK_TYPES[type].filter); }
+
+  // 현재 오늘의 점검 대상 계산 → { item, pos, total } | null
+  function resolveToday(type) {
+    const list = getCheckList(type);
+    if (list.length === 0) return null;
+    const ptr = dailyCheck[type];
+    let pos = ptr && ptr.id ? list.findIndex(i => i.id === ptr.id) : -1;
+    if (pos === -1) {
+      // 대상이 삭제됐거나 유형이 바뀐 경우 같은 순번 위치의 기관으로 대체
+      pos = ptr && Number.isInteger(ptr.pos) ? ((ptr.pos % list.length) + list.length) % list.length : 0;
+    }
+    dailyCheck[type] = { id: list[pos].id, pos };
+    return { item: list[pos], pos, total: list.length };
+  }
+
+  // 평일에 날짜가 바뀌었으면 중계형/설치형을 각각 다음 기관으로 넘김 (주말은 넘기지 않음)
+  function applyDailyRotation() {
+    const now = new Date();
+    const today = todayStr();
+    if (dailyCheck.date === today || !isWeekday(now)) return false;
+    if (dailyCheck.date) {
+      Object.keys(CHECK_TYPES).forEach(type => {
+        const cur = resolveToday(type);
+        if (!cur) return;
+        const list = getCheckList(type);
+        const next = (cur.pos + 1) % list.length;
+        dailyCheck[type] = { id: list[next].id, pos: next };
+      });
+    }
+    dailyCheck.date = today;
+    return true;
+  }
+
+  function commitTodayChange() {
+    dailyCheck.date = todayStr();
+    handleFilter();
+    if (currentDetailIdx !== null && document.getElementById('sideDetail').classList.contains('active')) updateSetTodayBtn();
+    saveToServer();
+  }
+
+  // ◀ 이전 / 다음 ▶
+  function moveToday(type, step) {
+    const cur = resolveToday(type);
+    if (!cur) return;
+    const list = getCheckList(type);
+    const pos = (((cur.pos + step) % list.length) + list.length) % list.length;
+    dailyCheck[type] = { id: list[pos].id, pos };
+    commitTodayChange();
+  }
+
+  // 특정 기관을 오늘의 점검으로 지정
+  function setTodayById(id) {
+    const item = allData.find(i => i.id === id);
+    if (!item) return;
+    const type = item.isInstall ? 'install' : 'relay';
+    const pos = getCheckList(type).findIndex(i => i.id === id);
+    dailyCheck[type] = { id, pos };
+    commitTodayChange();
+  }
+
+  function setTodayFromDetail() {
+    if (currentDetailIdx === null) return;
+    setTodayById(allData[currentDetailIdx].id);
+  }
+
+  function updateSetTodayBtn() {
+    const btn = document.getElementById('setTodayBtn');
+    const item = allData[currentDetailIdx];
+    if (!btn || !item) return;
+    const type = item.isInstall ? 'install' : 'relay';
+    const cur = resolveToday(type);
+    const isToday = cur && cur.item.id === item.id;
+    btn.disabled = !!isToday;
+    btn.innerText = isToday
+      ? `✔ 오늘의 ${CHECK_TYPES[type].label} 점검 대상입니다`
+      : `📌 오늘의 ${CHECK_TYPES[type].label} 점검으로 지정`;
+  }
+
+  function getTodayIds() {
+    const ids = new Set();
+    Object.keys(CHECK_TYPES).forEach(type => { const cur = resolveToday(type); if (cur) ids.add(cur.item.id); });
+    return ids;
+  }
+
+  function renderTodayPanel() {
+    const panel = document.getElementById('todayPanel');
+    if (!panel) return;
+    const now = new Date();
+    const dayNames = ['일', '월', '화', '수', '목', '금', '토'];
+    document.getElementById('todayDateLabel').innerText =
+      `${todayStr()} (${dayNames[now.getDay()]})${isWeekday(now) ? '' : ' · 주말에는 자동으로 넘어가지 않아요'}`;
+
+    panel.innerHTML = Object.keys(CHECK_TYPES).map(type => {
+      const label = CHECK_TYPES[type].label;
+      const cur = resolveToday(type);
+      if (!cur) {
+        return `<div class="today-card ${type}"><span class="today-type">${label}</span><div class="today-empty">${label} 기관이 없습니다.</div></div>`;
+      }
+      const { item, pos, total } = cur;
+      const realIndex = allData.indexOf(item);
+      const domain = item.url.replace(/^(https?:\/\/)?(www\.)?/, '').split('/')[0];
+      const nextItem = getCheckList(type)[(pos + 1) % total];
+      const options = getCheckList(type).map((it, i) =>
+        `<option value="${escapeHtml(it.id)}" ${i === pos ? 'selected' : ''}>${i + 1}. ${escapeHtml(it.name)}</option>`).join('');
+      return `
+        <div class="today-card ${type}">
+          <span class="today-type">오늘의 ${label} 점검</span>
+          <div class="today-main" onclick="openDetail(${realIndex})" title="상세 정보 열기">
+            <img src="https://www.google.com/s2/favicons?domain=${escapeHtml(domain)}&sz=128" onerror="this.src='https://icons.duckduckgo.com/ip3/${escapeHtml(domain)}.ico'">
+            <div>
+              <div class="today-name">${escapeHtml(item.name)}</div>
+              <div class="today-sub"><b>${pos + 1} / ${total}</b>${item.svcNum ? ` · No. ${escapeHtml(item.svcNum)}` : ''} · 다음: ${escapeHtml(nextItem.name)}</div>
+            </div>
+          </div>
+          <div class="today-actions">
+            <button class="today-btn" onclick="moveToday('${type}', -1)" title="이전 기관으로">◀</button>
+            <select class="today-select" onchange="setTodayById(this.value)" title="점검할 기관 직접 선택">${options}</select>
+            <button class="today-btn" onclick="moveToday('${type}', 1)" title="다음 기관으로">▶</button>
+            <a class="today-btn primary" href="${escapeHtml(item.url)}" target="_blank">방문</a>
+          </div>
+        </div>`;
+    }).join('');
+  }
 
   function autoSaveDetail() {
     if (currentDetailIdx === null) return;
@@ -321,6 +520,7 @@
 
     saveToServer();
     handleFilter();
+    updateSetTodayBtn();
 
     const status = document.getElementById('detailSaveStatus');
     status.style.opacity = '1';
@@ -348,6 +548,7 @@
   function renderButtons(data) {
     const grid = document.getElementById('buttonGrid');
     grid.innerHTML = '';
+    const todayIds = getTodayIds();
 
     data.forEach((item) => {
       const realIndex = allData.indexOf(item);
@@ -369,7 +570,8 @@
       }
 
       const div = document.createElement('div');
-      div.className = `nav-button ${item.isInstall ? 'installed' : ''} ${item.isUseSSO ? 'sso-active' : ''}`;
+      const isTodayCheck = todayIds.has(item.id);
+      div.className = `nav-button ${item.isInstall ? 'installed' : ''} ${item.isUseSSO ? 'sso-active' : ''} ${isTodayCheck ? 'today-check' : ''}`;
 
       // 검색/필터가 전혀 없는 전체 목록에서만 드래그 정렬 가능
       const canReorder = isReorderEnabled();
@@ -380,6 +582,7 @@
 
       div.innerHTML = `
         ${badgesHtml}
+        ${isTodayCheck ? '<div class="today-ribbon">📌 오늘 점검</div>' : ''}
         <div class="del-badge" onclick="event.stopPropagation(); deleteItem(${realIndex})">✕ 삭제</div>
         ${canReorder ? '<div class="drag-handle" title="순서 변경" draggable="true">⋮⋮</div>' : ''}
         <img src="https://www.google.com/s2/favicons?domain=${domain}&sz=128" onerror="this.src='https://icons.duckduckgo.com/ip3/${domain}.ico'">
@@ -459,6 +662,7 @@
     }
     if (nameQuery) filtered = filtered.filter(item => item.name.toLowerCase().includes(nameQuery));
     if (svcQuery) filtered = filtered.filter(item => (item.svcNum || "").toLowerCase().includes(svcQuery));
+    renderTodayPanel();
     renderButtons(filtered);
     return filtered;
   }
@@ -502,6 +706,7 @@
     document.getElementById('useSsoToggleBtn').className = `btn-usesso-toggle ${item.isUseSSO ? 'on' : ''}`;
     const auths = item.authMethods || {};
     document.querySelectorAll('.auth-chk').forEach(chk => { chk.checked = !!auths[chk.getAttribute('data-key')]; });
+    updateSetTodayBtn();
     document.getElementById('sideDetail').classList.add('active');
     document.getElementById('overlay').classList.add('active');
   }
@@ -520,10 +725,10 @@
 
   function toggleOnlyInstall() { isOnlyInstallMode = !isOnlyInstallMode; document.getElementById('onlyInstallFilter').classList.toggle('active', isOnlyInstallMode); handleFilter(); }
   function toggleOnlySSO() { isOnlySsoMode = !isOnlySsoMode; document.getElementById('onlySsoFilter').classList.toggle('active', isOnlySsoMode); handleFilter(); }
-  function addManual() { const name = document.getElementById('manualName').value.trim(); let url = document.getElementById('manualUrl').value.trim(); const svc = document.getElementById('manualSvc').value.trim(); if(!name || !url) return alert("데이터 입력 필요"); if(!url.startsWith('http')) url = 'https://' + url; allData.push({ name, url, svcNum: svc, isInstall: false, isUseSSO: false, authMethods: {} }); saveAndRefresh(); }
+  function addManual() { const name = document.getElementById('manualName').value.trim(); let url = document.getElementById('manualUrl').value.trim(); const svc = document.getElementById('manualSvc').value.trim(); if(!name || !url) return alert("데이터 입력 필요"); if(!url.startsWith('http')) url = 'https://' + url; allData.push({ id: genId(), name, url, svcNum: svc, isInstall: false, isUseSSO: false, authMethods: {} }); saveAndRefresh(); }
   function saveAndRefresh() { saveToServer().then(() => { handleFilter(); }); }
   function deleteItem(idx) { if(confirm("삭제?")) { allData.splice(idx, 1); saveAndRefresh(); } }
-  function clearStorage() { if(confirm("초기화?")) { allData = []; lunchMenus = ["김치찌개", "돈까스", "제육볶음", "짜장면", "초밥", "햄버거", "마라탕", "쌀국수"]; document.getElementById('personalMemo').value = ''; saveToServer().then(() => { location.reload(); }); } }
+  function clearStorage() { if(confirm("초기화?")) { allData = []; dailyCheck = { date: null, relay: null, install: null }; lunchMenus = ["김치찌개", "돈까스", "제육볶음", "짜장면", "초밥", "햄버거", "마라탕", "쌀국수"]; document.getElementById('personalMemo').value = ''; saveToServer().then(() => { location.reload(); }); } }
   function closeDetail() { document.getElementById('sideDetail').classList.remove('active'); document.getElementById('overlay').classList.remove('active'); }
   function toggleInstallStatus() { if (currentDetailIdx === null) return; allData[currentDetailIdx].isInstall = !allData[currentDetailIdx].isInstall; autoSaveDetail(); }
   function toggleSSOStatus() { if (currentDetailIdx === null) return; allData[currentDetailIdx].isUseSSO = !allData[currentDetailIdx].isUseSSO; autoSaveDetail(); }
@@ -546,7 +751,7 @@
         let n = g[uIdx-1], u = g[uIdx];
         if(!n || n==='-' || !u) return;
         if(!u.startsWith('http')) u = 'https://' + u;
-        allData.push({ name: n, url: u, svcNum: "", isInstall: false, isUseSSO: false, authMethods: {} });
+        allData.push({ id: genId(), name: n, url: u, svcNum: "", isInstall: false, isUseSSO: false, authMethods: {} });
         count++;
       }
     }
