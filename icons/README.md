@@ -19,8 +19,6 @@
 | `palette.png` | 디자인 변경 버튼 | a painter's color palette with four paint dots (yellow, blue, green, purple) and a small brush, |
 | `search.png` | 기관 검색 | a magnifying glass with a glossy lens, |
 | `add.png` | 개별 기관 추가 | a round button with a bold plus sign, accent color green, |
-| `sync.png` | 대량 데이터 동기화 | a cardboard box with two circular sync arrows above it, |
-| `memo.png` | 개인 메모장 | a notepad with lined paper and a pencil resting on it, accent color yellow, |
 | `calendar.png` | 오늘의 점검사이트 | a desk calendar page with a check mark on today's date, accent color red, |
 | `building.png` | 운영기관 목록 | a classical government building with columns and a flat roof, |
 | `pin.png` | 오늘 점검 표시 / 지정 버튼 | a red push pin, slightly tilted, |
